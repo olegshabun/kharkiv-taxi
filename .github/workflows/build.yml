@@ -16,6 +16,600 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+name: Build KHARKIV TAXI APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # Generate the standard Android Gradle project on the runner.
+      # This keeps the upload small and avoids missing Android wrapper files.
+      - name: Generate Android project
+        run: flutter create --platforms=android --org com.kharkivtaxi --project-name kharkiv_taxi .
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Check Dart code
+        run: flutter analyze
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KHARKIV-TAXI-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:import 'package:flutter/material.dart';
+
+void main() => runApp(const KharkivTaxiApp());
+
+const Color taxiYellow = Color(0xFFFFD400);
+const Color taxiBlack = Color(0xFF111111);
+const Color taxiCard = Color(0xFF1D1D1D);
+
+class KharkivTaxiApp extends StatelessWidget {
+  const KharkivTaxiApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'KHARKIV TAXI',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: taxiBlack,
+        colorScheme: const ColorScheme.dark(
+          primary: taxiYellow,
+          secondary: taxiYellow,
+          surface: taxiCard,
+        ),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: taxiBlack,
+          foregroundColor: Colors.white,
+          elevation: 0,
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: taxiCard,
+          hintStyle: const TextStyle(color: Colors.white54),
+          prefixIconColor: taxiYellow,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide.none,
+          ),
+        ),
+        useMaterial3: true,
+      ),
+      home: const TaxiHomePage(),
+    );
+  }
+}
+
+class TaxiHomePage extends StatefulWidget {
+  const TaxiHomePage({super.key});
+
+  @override
+  State<TaxiHomePage> createState() => _TaxiHomePageState();
+}
+
+class _TaxiHomePageState extends State<TaxiHomePage> {
+  bool isDriver = false;
+  String selectedTariff = 'Эконом';
+  String payment = 'Наличные';
+  bool orderCreated = false;
+  bool driverAccepted = false;
+
+  final fromController = TextEditingController(text: 'Харьков, площадь Свободы');
+  final toController = TextEditingController();
+
+  final tariffs = const [
+    _Tariff('Эконом', '150', Icons.directions_car_filled),
+    _Tariff('Комфорт', '210', Icons.airline_seat_recline_extra),
+    _Tariff('Бизнес', '320', Icons.workspace_premium),
+    _Tariff('Универсал', '190', Icons.airport_shuttle),
+    _Tariff('Минивэн', '280', Icons.directions_bus),
+  ];
+
+  int get selectedPrice =>
+      int.parse(tariffs.firstWhere((t) => t.name == selectedTariff).price);
+
+  @override
+  void dispose() {
+    fromController.dispose();
+    toController.dispose();
+    super.dispose();
+  }
+
+  void showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void createOrder() {
+    if (fromController.text.trim().isEmpty ||
+        toController.text.trim().isEmpty) {
+      showMessage('Укажи адрес отправления и назначения.');
+      return;
+    }
+    setState(() {
+      orderCreated = true;
+      driverAccepted = false;
+    });
+    showMessage('Демонстрационный заказ создан!');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 20,
+        title: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: taxiYellow,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.local_taxi, color: taxiBlack),
+            ),
+            const SizedBox(width: 10),
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('KHARKIV TAXI',
+                    style: TextStyle(
+                        color: taxiYellow,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.1)),
+                Text('ТАКСИ ТВОЕГО ГОРОДА',
+                    style: TextStyle(color: Colors.white54, fontSize: 9)),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Информация',
+            onPressed: () => showAboutDialog(
+              context: context,
+              applicationName: 'KHARKIV TAXI',
+              applicationVersion: '1.0.0 (демо)',
+              children: const [
+                Text('Демонстрационный прототип приложения такси для Харькова.'),
+              ],
+            ),
+            icon: const Icon(Icons.info_outline),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+          children: [
+            _hero(),
+            const SizedBox(height: 18),
+            _modeSelector(),
+            const SizedBox(height: 18),
+            if (!isDriver) ...[
+              _sectionTitle('Куда едем?', 'Укажи маршрут поездки'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: fromController,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.my_location),
+                  hintText: 'Откуда',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: toController,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.location_on_outlined),
+                  hintText: 'Куда',
+                ),
+              ),
+              const SizedBox(height: 20),
+              _sectionTitle('Выбери автомобиль', 'Подходящий вариант поездки'),
+              const SizedBox(height: 12),
+              ...tariffs.map(_tariffTile),
+              const SizedBox(height: 18),
+              _sectionTitle('Способ оплаты', 'Как удобнее рассчитаться?'),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(child: _paymentChoice('Наличные', Icons.payments)),
+                  const SizedBox(width: 10),
+                  Expanded(child: _paymentChoice('Картой', Icons.credit_card)),
+                ],
+              ),
+              const SizedBox(height: 20),
+              _pricePanel(),
+              const SizedBox(height: 14),
+              SizedBox(
+                height: 54,
+                child: ElevatedButton.icon(
+                  onPressed: createOrder,
+                  icon: const Icon(Icons.local_taxi),
+                  label: const Text('ЗАКАЗАТЬ ТАКСИ',
+                      style: TextStyle(fontWeight: FontWeight.w900)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: taxiYellow,
+                    foregroundColor: taxiBlack,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                  ),
+                ),
+              ),
+              if (orderCreated) ...[
+                const SizedBox(height: 14),
+                _orderStatus(),
+              ],
+            ] else ...[
+              _sectionTitle('Кабинет водителя', 'Демонстрационный режим'),
+              const SizedBox(height: 12),
+              _driverPanel(),
+            ],
+            const SizedBox(height: 24),
+            const Center(
+              child: Text('KHARKIV TAXI  •  ХАРЬКОВ',
+                  style: TextStyle(
+                      color: Colors.white30,
+                      fontSize: 10,
+                      letterSpacing: 1.4,
+                      fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _hero() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF292400), Color(0xFF171717)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        border: Border.all(color: taxiYellow.withValues(alpha: .35)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('ТВОЙ ГОРОД.\nТВОЁ ТАКСИ.',
+                    style: TextStyle(
+                        fontSize: 24,
+                        height: 1.05,
+                        fontWeight: FontWeight.w900)),
+                const SizedBox(height: 8),
+                const Text('Поездки по Харькову',
+                    style: TextStyle(color: Colors.white70)),
+                const SizedBox(height: 12),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: taxiYellow,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Text('БЫСТРО • УДОБНО • ПРОСТО',
+                      style: TextStyle(
+                          color: taxiBlack,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w900)),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.local_taxi, size: 82, color: taxiYellow),
+        ],
+      ),
+    );
+  }
+
+  Widget _modeSelector() {
+    return Container(
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(
+        color: taxiCard,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          _modeButton('Пассажир', false, Icons.person),
+          _modeButton('Водитель', true, Icons.drive_eta),
+        ],
+      ),
+    );
+  }
+
+  Widget _modeButton(String label, bool driver, IconData icon) {
+    final active = isDriver == driver;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => isDriver = driver),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            color: active ? taxiYellow : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 18, color: active ? taxiBlack : Colors.white70),
+              const SizedBox(width: 7),
+              Text(label,
+                  style: TextStyle(
+                      color: active ? taxiBlack : Colors.white70,
+                      fontWeight: FontWeight.bold)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String title, String subtitle) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title,
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 3),
+        Text(subtitle,
+            style: const TextStyle(color: Colors.white54, fontSize: 12)),
+      ],
+    );
+  }
+
+  Widget _tariffTile(_Tariff tariff) {
+    final active = selectedTariff == tariff.name;
+    return GestureDetector(
+      onTap: () => setState(() => selectedTariff = tariff.name),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFF302A00) : taxiCard,
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(
+              color: active ? taxiYellow : Colors.white10, width: 1),
+        ),
+        child: Row(
+          children: [
+            Icon(tariff.icon,
+                color: active ? taxiYellow : Colors.white70, size: 25),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(tariff.name,
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+            ),
+            Text('${tariff.price} грн',
+                style: TextStyle(
+                    color: active ? taxiYellow : Colors.white,
+                    fontWeight: FontWeight.w900)),
+            const SizedBox(width: 8),
+            Icon(active ? Icons.radio_button_checked : Icons.circle_outlined,
+                color: active ? taxiYellow : Colors.white30, size: 19),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _paymentChoice(String label, IconData icon) {
+    final active = payment == label;
+    return GestureDetector(
+      onTap: () => setState(() => payment = label),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFF302A00) : taxiCard,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: active ? taxiYellow : Colors.white10),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: active ? taxiYellow : Colors.white70, size: 18),
+            const SizedBox(width: 7),
+            Text(label,
+                style: TextStyle(
+                    color: active ? taxiYellow : Colors.white,
+                    fontWeight: FontWeight.bold)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pricePanel() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: taxiCard,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('Предварительная стоимость',
+                  style: TextStyle(color: Colors.white70)),
+              Text('$selectedPrice грн',
+                  style: const TextStyle(
+                      color: taxiYellow,
+                      fontSize: 21,
+                      fontWeight: FontWeight.w900)),
+            ],
+          ),
+          const Divider(color: Colors.white12, height: 22),
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Комиссия сервиса', style: TextStyle(color: Colors.white54)),
+              Text('10%',
+                  style: TextStyle(
+                      color: taxiYellow, fontWeight: FontWeight.bold)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _orderStatus() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF202A1D),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.green.withValues(alpha: .4)),
+      ),
+      child: const Row(
+        children: [
+          Icon(Icons.check_circle, color: Colors.greenAccent),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text('Заказ создан в демо-режиме. Реальный водитель не вызывается.',
+                style: TextStyle(fontSize: 12)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _driverPanel() {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: taxiCard,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: taxiYellow,
+                child: Icon(Icons.person, color: taxiBlack),
+              ),
+              SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Водитель KHARKIV TAXI',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                    Text('Статус: демонстрационный',
+                        style: TextStyle(color: Colors.white54, fontSize: 12)),
+                  ],
+                ),
+              ),
+              Icon(Icons.verified_user, color: taxiYellow),
+            ],
+          ),
+          const Divider(color: Colors.white12, height: 28),
+          const Text('Доступные заказы',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 12),
+          if (!orderCreated)
+            const Text('Пока нет демонстрационного заказа. Создай заказ в режиме пассажира.',
+                style: TextStyle(color: Colors.white60, height: 1.4))
+          else ...[
+            Text('${fromController.text}  →  ${toController.text}',
+                style: const TextStyle(height: 1.4)),
+            const SizedBox(height: 6),
+            Text('$selectedPrice грн • $selectedTariff • $payment',
+                style: const TextStyle(color: taxiYellow)),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: driverAccepted
+                    ? null
+                    : () => setState(() => driverAccepted = true),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: taxiYellow,
+                  foregroundColor: taxiBlack,
+                ),
+                child: Text(driverAccepted ? 'ЗАКАЗ ПРИНЯТ' : 'ПРИНЯТЬ ЗАКАЗ'),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          const Text('Комиссия сервиса: 10%',
+              style: TextStyle(color: taxiYellow, fontWeight: FontWeight.bold)),
+        ],
+      ),
+    );
+  }
+}
+
+class _Tariff {
+  const _Tariff(this.name, this.price, this.icon);
+  final String name;
+  final String price;
+  final IconData icon;
+}
+
+  uses-material-design: trueinclude: package:flutter_lints/flutter.yaml
+
+linter:
+  rules:
+    prefer_const_constructors: true
+    use_key_in_widget_constructors: truename: kharkiv_taxi
+description: KHARKIV TAXI - Android demo app.
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
 
 dev_dependencies:
   flutter_test:
@@ -25,28 +619,4 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
-# KHARKIV TAXI
 
-Чёрно-жёлтый демонстрационный Flutter-проект приложения такси для Android.
-
-## Что есть в прототипе
-- Переключение режимов «Пассажир» и «Водитель».
-- Поля маршрута «Откуда» и «Куда».
-- Выбор тарифа: Эконом, Комфорт, Бизнес, Универсал, Минивэн.
-- Выбор наличной или карточной оплаты (пока только интерфейс).
-- Демонстрационное оформление заказа.
-- Экран водителя с демонстрационным принятием заказа.
-- Отображение комиссии сервиса 10%.
-
-## Сборка APK через GitHub
-1. Распакуйте архив на компьютере.
-2. Загрузите **содержимое** распакованной папки в корень GitHub-репозитория.
-3. Подтвердите `Commit changes`.
-4. Откройте вкладку **Actions** и дождитесь зелёной галочки у `Build KHARKIV TAXI APK`.
-5. Откройте завершённый запуск и скачайте `KHARKIV-TAXI-APK` в разделе Artifacts.
-
-В репозитории должен быть workflow-файл `.github/workflows/build.yml`.
-Если там уже есть старый файл `build.yml`, замените его новым из архива.
-
-## Важно
-Это демонстрационный интерфейс, а не готовая служба такси. Пока не подключены сервер, база данных, реальные карты/GPS, авторизация, диспетчеризация, push-уведомления и платёжный провайдер. Указанные тарифы являются примерными значениями для демонстрации.
