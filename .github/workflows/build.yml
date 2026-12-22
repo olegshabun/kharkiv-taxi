@@ -1,38 +1,21 @@
-@echo off
-setlocal
-where flutter >nul 2>nul
-if errorlevel 1 (
-  echo Flutter SDK not found. Install Flutter and add flutter\bin to PATH.
-  pause
-  exit /b 1
-)
-flutter create --platforms=android .
-if errorlevel 1 goto :fail
-flutter pub get
-if errorlevel 1 goto :fail
-flutter build apk --release
-if errorlevel 1 goto :fail
-echo.
-echo APK created at: build\app\outputs\flutter-apk\app-release.apk
-pause
-exit /b 0
-:fail
-echo APK build failed. Read the error messages above.
-pause
-exit /b 1
+include: package:flutter_lints/flutter.yaml
+
+linter:
+  rules:
+    prefer_const_constructors: true
+    use_key_in_widget_constructors: true
 
 name: kharkiv_taxi
-description: KHARKIV TAXI passenger and driver prototype.
-publish_to: 'none'
-version: 0.1.0+1
+description: KHARKIV TAXI - Android demo app.
+publish_to: "none"
+version: 1.0.0+1
 
 environment:
-  sdk: '>=3.3.0 <4.0.0'
+  sdk: ">=3.3.0 <4.0.0"
 
 dependencies:
   flutter:
     sdk: flutter
-  cupertino_icons: ^1.0.8
 
 dev_dependencies:
   flutter_test:
@@ -42,55 +25,28 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
-# KHARKIV TAXI — prototype 0.1
+# KHARKIV TAXI
 
-Flutter starter app for the KHARKIV TAXI passenger and driver experiences.
+Чёрно-жёлтый демонстрационный Flutter-проект приложения такси для Android.
 
-## Included
-- Passenger / driver mode switch
-- Black + yellow branding
-- Taxi class selection and demo price estimates
-- Cash / card payment choice (UI only)
-- Driver online/offline state
-- Demo order acceptance and trip lifecycle
-- 10% service commission calculation
+## Что есть в прототипе
+- Переключение режимов «Пассажир» и «Водитель».
+- Поля маршрута «Откуда» и «Куда».
+- Выбор тарифа: Эконом, Комфорт, Бизнес, Универсал, Минивэн.
+- Выбор наличной или карточной оплаты (пока только интерфейс).
+- Демонстрационное оформление заказа.
+- Экран водителя с демонстрационным принятием заказа.
+- Отображение комиссии сервиса 10%.
 
-## Run locally
-1. Install Flutter SDK (stable) and Android Studio / Xcode.
-2. Extract this project.
-3. In the project directory run:
+## Сборка APK через GitHub
+1. Распакуйте архив на компьютере.
+2. Загрузите **содержимое** распакованной папки в корень GitHub-репозитория.
+3. Подтвердите `Commit changes`.
+4. Откройте вкладку **Actions** и дождитесь зелёной галочки у `Build KHARKIV TAXI APK`.
+5. Откройте завершённый запуск и скачайте `KHARKIV-TAXI-APK` в разделе Artifacts.
 
-   ```bash
-   flutter pub get
-   flutter run
-   ```
+В репозитории должен быть workflow-файл `.github/workflows/build.yml`.
+Если там уже есть старый файл `build.yml`, замените его новым из архива.
 
-## Important limitations
-This is a local interactive UI prototype. It does **not** yet include:
-- Real user accounts, phone OTP, backend API or database
-- Live maps, geolocation or driver tracking
-- Real driver dispatch between separate devices
-- Card processing or cash settlement
-- Push notifications, production security, admin/dispatcher panel
-
-The prices shown are demo placeholders, not published Kharkiv fares.
-The app must be connected to a backend and tested before real-world use.
-
-## Next engineering milestone
-Create a NestJS API + PostgreSQL/PostGIS backend, then connect authentication,
-driver presence, order dispatch, trip state, pricing, wallet and payment provider.
-
-## Build an Android APK
-
-### On Windows
-1. Install Flutter SDK and Android Studio (including Android SDK tools).
-2. Add Flutter's `bin` directory to the Windows `PATH`.
-3. Open this folder in File Explorer and double-click `build_apk_windows.bat`.
-4. When the build succeeds, find the APK at `build\\app\\outputs\\flutter-apk\\app-release.apk`.
-
-### Build in the cloud with GitHub Actions
-1. Create a GitHub repository and upload the contents of this project.
-2. Open the repository's **Actions** tab and run **Build KHARKIV TAXI APK** (or push to `main`).
-3. Open the completed workflow run and download the `kharkiv-taxi-android-apk` artifact.
-
-The APK produced by this workflow is still the current demo prototype. It is not a production taxi service and does not provide live dispatch, real maps/tracking, accounts or real card payments.
+## Важно
+Это демонстрационный интерфейс, а не готовая служба такси. Пока не подключены сервер, база данных, реальные карты/GPS, авторизация, диспетчеризация, push-уведомления и платёжный провайдер. Указанные тарифы являются примерными значениями для демонстрации.
